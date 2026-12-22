@@ -5,7 +5,10 @@ import asyncio
 import argparse
 import subprocess
 from pathlib import Path
-import tomli
+try:  # Python 3.11+ stdlib; tomli is only a fallback (its mypyc-only build
+    import tomllib as tomli  # breaks when frozen by PyInstaller)
+except ImportError:  # pragma: no cover
+    import tomli
 import uvicorn
 from loguru import logger
 from upgrade_codes.upgrade_manager import UpgradeManager

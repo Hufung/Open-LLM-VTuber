@@ -48,13 +48,19 @@ jobs:
           # (macOS-only, 151 lines), uvloop (Linux-only; uv itself excludes it on
           # win32), torch/torchaudio (the spec excludes them) and
           # sherpa-onnx==1.11.3 which has NO win_amd64 wheel at all.
+          # tomli is mypyc-compiled on Windows and breaks when frozen, and the
+          # stdlib tomllib replaces it on Python 3.11 (see run_server.py).
           # So build a filtered, Windows-compatible copy of the lock.
-          grep -v -E '^(pyobjc|torch|torchaudio|sherpa-onnx|uvloop)' requirements.txt > requirements-win.txt
+          grep -v -E '^(pyobjc|torch|torchaudio|sherpa-onnx|uvloop|tomli)' requirements.txt > requirements-win.txt
           echo 'sherpa-onnx==1.10.46' >> requirements-win.txt
           python -m pip install -r requirements-win.txt
           # mcp / duckduckgo-mcp-server are in pyproject.toml but were dropped from
           # requirements.txt by the lock. mcp is a hiddenimport in mai_vtuber.spec.
           python -m pip install 'mcp[cli]>=1.6.0' 'duckduckgo-mcp-server>=0.1.1'
+          # tomli==2.2.1 (mypyc-compiled) crashes on Windows with
+          # "ModuleNotFoundError: ...__mypyc" when frozen; on Python 3.11 the
+          # stdlib tomllib does the same job, so test that import and prefer it.
+          python -c "import importlib.util as u; print('tomllib', bool(u.find_spec('tomllib')))"
           python -c "import sherpa_onnx, onnxruntime, numpy, mcp; print('sherpa', sherpa_onnx.__version__)"
 
       - name: Download ASR model (optional)
