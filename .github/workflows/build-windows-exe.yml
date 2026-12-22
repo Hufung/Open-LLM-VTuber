@@ -109,12 +109,21 @@ jobs:
       - name: Smoke-test the exe starts
         shell: bash
         run: |
-          # start it, wait for the port, then kill it
+          # start it and poll /healthz until the server is up (first run
+          # downloads the ASR model, which takes ~10-30s), then kill it
           (cd dist/MaiVTuber && ./MaiVTuber.exe > server.log 2>&1 &)
-          sleep 25
-          curl -s -o /dev/null -w "healthz: %{http_code}\n" http://127.0.0.1:12393/healthz || true
+          for i in $(seq 1 18); do
+            sleep 5
+            code=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:12393/healthz || true)
+            echo "attempt $i: healthz=$code"
+            if [ "$code" = "200" ]; then break; fi
+          done
           tail -20 dist/MaiVTuber/server.log || true
           taskkill //F //IM MaiVTuber.exe || true
+          if [ "$code" != "200" ]; then
+            echo "server never came up (last healthz=$code)"
+            exit 1
+          fi
 
       - name: Zip the dist folder
         shell: bash
