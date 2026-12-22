@@ -45,11 +45,11 @@ jobs:
           python -m pip install pyinstaller pillow pyautogui
           # project deps (skip the heavy optional ones that PyInstaller can't bundle)
           # requirements.txt is a uv lock generated on Linux: it pins pyobjc
-          # (macOS-only, 151 lines), torch/torchaudio (the spec excludes them)
-          # and sherpa-onnx==1.11.3 which has NO win_amd64 wheel at all.
-          # On Windows pyobjc-core also fails to build from source. So build a
-          # filtered, Windows-compatible copy of the lock.
-          grep -v -E '^(pyobjc|torch|torchaudio|sherpa-onnx)' requirements.txt > requirements-win.txt
+          # (macOS-only, 151 lines), uvloop (Linux-only; uv itself excludes it on
+          # win32), torch/torchaudio (the spec excludes them) and
+          # sherpa-onnx==1.11.3 which has NO win_amd64 wheel at all.
+          # So build a filtered, Windows-compatible copy of the lock.
+          grep -v -E '^(pyobjc|torch|torchaudio|sherpa-onnx|uvloop)' requirements.txt > requirements-win.txt
           echo 'sherpa-onnx==1.10.46' >> requirements-win.txt
           python -m pip install -r requirements-win.txt
           python -c "import sherpa_onnx, onnxruntime, numpy, mcp; print('sherpa', sherpa_onnx.__version__)"
