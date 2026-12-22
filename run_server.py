@@ -59,9 +59,20 @@ upgrade_manager = UpgradeManager()
 
 
 def get_version() -> str:
-    with open("pyproject.toml", "rb") as f:
-        pyproject = tomli.load(f)
-    return pyproject["project"]["version"]
+    # pyproject.toml sits in the extracted _internal/ data dir when frozen,
+    # not in the exe's working directory; fall back to a sane default.
+    candidates = [
+        Path("pyproject.toml"),
+        Path(__file__).resolve().parent / "pyproject.toml",
+    ]
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        candidates.append(Path(meipass) / "pyproject.toml")
+    for path in candidates:
+        if path.is_file():
+            with open(path, "rb") as f:
+                return tomli.load(f)["project"]["version"]
+    return "1.2.1"
 
 
 def init_logger(console_log_level: str = "INFO") -> None:

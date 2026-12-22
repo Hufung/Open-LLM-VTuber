@@ -24,6 +24,7 @@ ROOT = Path(SPECPATH).resolve()
 
 datas = [
     ("conf.yaml", "."),
+    ("pyproject.toml", "."),
     ("model_dict.json", "."),
     ("mcp_servers.json", "."),
     ("prompts", "prompts"),
