@@ -52,6 +52,9 @@ jobs:
           grep -v -E '^(pyobjc|torch|torchaudio|sherpa-onnx|uvloop)' requirements.txt > requirements-win.txt
           echo 'sherpa-onnx==1.10.46' >> requirements-win.txt
           python -m pip install -r requirements-win.txt
+          # mcp / duckduckgo-mcp-server are in pyproject.toml but were dropped from
+          # requirements.txt by the lock. mcp is a hiddenimport in mai_vtuber.spec.
+          python -m pip install 'mcp[cli]>=1.6.0' 'duckduckgo-mcp-server>=0.1.1'
           python -c "import sherpa_onnx, onnxruntime, numpy, mcp; print('sherpa', sherpa_onnx.__version__)"
 
       - name: Download ASR model (optional)
