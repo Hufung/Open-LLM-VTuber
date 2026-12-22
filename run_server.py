@@ -16,8 +16,19 @@ from upgrade_codes.upgrade_manager import UpgradeManager
 from src.open_llm_vtuber.server import WebSocketServer
 from src.open_llm_vtuber.config_manager import Config, read_yaml, validate_config
 
-os.environ["HF_HOME"] = str(Path(__file__).parent / "models")
-os.environ["MODELSCOPE_CACHE"] = str(Path(__file__).parent / "models")
+# PyInstaller puts the bundled data (conf.yaml, config_templates/, frontend/,
+# live2d-models/, ...) under sys._MEIPASS (_internal/), while lots of code here
+# uses paths relative to the CWD. When frozen, run from the bundle dir so those
+# relative reads resolve; the data stays writable in the extracted dir too.
+if getattr(sys, "frozen", False):
+    _bundle_dir = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    try:
+        os.chdir(_bundle_dir)
+    except OSError:
+        pass
+
+os.environ["HF_HOME"] = str(Path(".").resolve() / "models")
+os.environ["MODELSCOPE_CACHE"] = str(Path(".").resolve() / "models")
 
 
 def install_token_scrubber() -> None:
