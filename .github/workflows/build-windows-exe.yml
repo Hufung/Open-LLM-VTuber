@@ -44,7 +44,12 @@ jobs:
           # PyInstaller + the desktop-control extras used by mai-desktop
           python -m pip install pyinstaller pillow pyautogui
           # project deps (skip the heavy optional ones that PyInstaller can't bundle)
-          python -m pip install -r requirements.txt
+          # requirements.txt is a macOS-agnostic uv lock: it pins pyobjc (macOS-only,
+          # 151 lines) and torch/torchaudio which the spec excludes anyway.
+          # On Windows pyobjc-core has no wheel and fails to build, so build a
+          # filtered copy for the runner.
+          grep -v -E '^(pyobjc|torch|torchaudio)' requirements.txt > requirements-win.txt
+          python -m pip install -r requirements-win.txt
 
       - name: Download ASR model (optional)
         if: ${{ github.event_name == 'workflow_dispatch' && !inputs.skip_models }}
