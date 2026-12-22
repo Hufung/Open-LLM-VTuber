@@ -22,17 +22,25 @@ from .config_manager.utils import Config
 # Create a custom StaticFiles class that adds CORS headers
 class CORSStaticFiles(StarletteStaticFiles):
     """
-    Static files handler that adds CORS headers to all responses.
-    Needed because Starlette StaticFiles might bypass standard middleware.
+    Static files handler. CORS is same-origin only: the frontend is served by
+    this same FastAPI app (directly or through the tunnel), so wildcard CORS
+    only helped other sites read our files if they ever got an auth cookie.
     """
 
     async def get_response(self, path: str, scope):
         response = await super().get_response(path, scope)
 
-        # Add CORS headers to all responses
-        response.headers["Access-Control-Allow-Origin"] = "*"
-        response.headers["Access-Control-Allow-Methods"] = "GET, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "*"
+        # Same-origin only: bounce the request's Origin back when it matches
+        # the Host we are serving on; never send "*".
+        req_headers = {
+            k.decode("latin-1").lower(): v.decode("latin-1")
+            for k, v in scope.get("headers", [])
+        }
+        origin = req_headers.get("origin")
+        host = req_headers.get("host")
+        if origin and host and origin.endswith("://" + host):
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Vary"] = "Origin"
 
         if path.endswith(".js"):
             response.headers["Content-Type"] = "application/javascript"
@@ -79,14 +87,24 @@ class WebSocketServer:
         )  # Use provided context or initialize a new empty one waiting to be loaded
         # It will be populated during the initialize method call
 
-        # Add global CORS middleware
+        # Add global CORS middleware (same-origin only -- the frontend is served
+        # by this app, so no cross-origin browser access is needed at all).
         self.app.add_middleware(
             CORSMiddleware,
-            allow_origins=["*"],
-            allow_credentials=True,
-            allow_methods=["*"],
-            allow_headers=["*"],
+            allow_origins=[],
+            allow_credentials=False,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
         )
+
+        # Auth gate: when VTUBER_AUTH_PASSWORD (or .vtuber-auth) is set, every
+        # HTTP request and WS handshake needs the shared password. Active on
+        # localhost too, so a tunnel/LAN exposure cannot bypass it.
+        from .auth_middleware import BasicAuthMiddleware
+
+        self.app.add_middleware(BasicAuthMiddleware)
+
+        self.app.add_api_route("/healthz", self._healthz, methods=["GET"])
 
         # Include routes, passing the context instance
         # The context will be populated during the initialize step
@@ -96,6 +114,28 @@ class WebSocketServer:
         self.app.include_router(
             init_webtool_routes(default_context_cache=self.default_context_cache),
         )
+
+        # Game routes: gomoku / backgammon AI moves (server-side LLM key)
+        try:
+            from .routes import init_game_routes
+
+            self.app.include_router(
+                init_game_routes(default_context_cache=self.default_context_cache),
+            )
+        except Exception as e:
+            import logging
+
+            logging.getLogger("uvicorn.error").warning(f"game routes not registered: {e}")
+
+        # Browser-agent bridge: Chrome extension controls the real browser
+        try:
+            from .browser_agent import init_browser_agent_routes
+
+            self.app.include_router(init_browser_agent_routes())
+        except Exception as e:
+            import logging
+
+            logging.getLogger("uvicorn.error").warning(f"browser routes not registered: {e}")
 
         # Initialize and include proxy routes if proxy is enabled
         system_config = config.system_config
@@ -147,6 +187,10 @@ class WebSocketServer:
             CORSStaticFiles(directory="frontend", html=True),
             name="frontend",
         )
+
+    async def _healthz(self):
+        """Unauthenticated liveness probe (tunnel checks); leaks no config."""
+        return {"status": "ok"}
 
     async def initialize(self):
         """Asynchronously load the service context from config.

@@ -111,19 +111,25 @@ class AsyncLLM(StatelessLLMInterface):
             )
 
             async for chunk in stream:
+                # Some OpenAI-compatible servers emit keep-alive chunks with
+                # choices=[] (or None). Indexing chunk.choices[0] there raised
+                # IndexError and killed the turn (seen with yuanyuaicloud.cn).
+                choices = getattr(chunk, "choices", None) or []
+                if not choices:
+                    continue
                 if self.support_tools:
                     has_tool_calls = (
-                        hasattr(chunk.choices[0].delta, "tool_calls")
-                        and chunk.choices[0].delta.tool_calls
+                        hasattr(choices[0].delta, "tool_calls")
+                        and choices[0].delta.tool_calls
                     )
 
                     if has_tool_calls:
                         logger.debug(
-                            f"Tool calls detected in chunk: {chunk.choices[0].delta.tool_calls}"
+                            f"Tool calls detected in chunk: {choices[0].delta.tool_calls}"
                         )
                         in_tool_call = True
                         # Process tool calls in the current chunk
-                        for tool_call in chunk.choices[0].delta.tool_calls:
+                        for tool_call in choices[0].delta.tool_calls:
                             index = (
                                 tool_call.index if hasattr(tool_call, "index") else 0
                             )
@@ -178,12 +184,12 @@ class AsyncLLM(StatelessLLMInterface):
                         accumulated_tool_calls = {}  # Reset for potential future tool calls
 
                 # Process regular content chunks
-                if len(chunk.choices) == 0:
-                    logger.info("Empty chunk received")
+                if len(choices) == 0:
+                    logger.debug("Empty chunk received")
                     continue
-                elif chunk.choices[0].delta.content is None:
-                    chunk.choices[0].delta.content = ""
-                yield chunk.choices[0].delta.content
+                elif choices[0].delta.content is None:
+                    choices[0].delta.content = ""
+                yield choices[0].delta.content
 
             # If stream ends while still in a tool call, make sure to yield the tool call
             if in_tool_call and accumulated_tool_calls:

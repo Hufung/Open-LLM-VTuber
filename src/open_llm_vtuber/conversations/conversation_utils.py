@@ -94,7 +94,21 @@ async def handle_sentence_output(
     async for display_text, tts_text, actions in output:
         logger.debug(f"🏃 Processing output: '''{tts_text}'''...")
 
-        if translate_engine:
+        # deepseek_zh is a subtitle-only translator (ja -> zh): the LLM speaks
+        # Japanese (tts_text stays as-is for TTS) and the on-screen text is
+        # translated to Chinese.
+        if translate_engine and translate_engine.__class__.__name__ == "DeepSeekZhTranslate":
+            if hasattr(translate_engine, "atranslate"):
+                try:
+                    display_text.text = await translate_engine.atranslate(display_text.text)
+                except Exception as e:      # never break the stream on subtitle failure
+                    logger.warning(f"[zh-subtitle] failed: {e}")
+            elif len(re.sub(r'[\s.,!?，。！？\'"』」）】\s]+', "", display_text.text)):
+                try:
+                    display_text.text = translate_engine.translate(display_text.text)
+                except Exception as e:      # never break the stream on subtitle failure
+                    logger.warning(f"[zh-subtitle] failed: {e}")
+        elif translate_engine:
             if len(re.sub(r'[\s.,!?，。！？\'"』」）】\s]+', "", tts_text)):
                 tts_text = translate_engine.translate(tts_text)
             logger.info(f"🏃 Text after translation: '''{tts_text}'''...")

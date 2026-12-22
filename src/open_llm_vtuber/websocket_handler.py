@@ -29,6 +29,32 @@ from .conversations.conversation_handler import (
 )
 
 
+
+def _model_info_absolute(model_info: dict, websocket=None) -> dict:
+    """Return a copy of model_info whose url is an ABSOLUTE url.
+
+    The frontend parses model_info.url with `new URL(...)`; a bare
+    "/live2d-models/..." throws, which leaves its ModelDir empty and makes
+    it request "/undefined/undefined.model3.json". Giving it a full URL
+    sidesteps that path entirely.
+    """
+    try:
+        info = dict(model_info or {})
+        url = info.get("url")
+        if url and not str(url).startswith("http"):
+            scheme = "https" if (websocket is not None and websocket.url.scheme == "wss") else "http"
+            host = None
+            if websocket is not None:
+                host = websocket.headers.get("host")
+                if not host:
+                    host = f"{websocket.url.hostname}:{websocket.url.port}"
+            if host:
+                info["url"] = f"{scheme}://{host}{url}"
+        return info
+    except Exception:
+        return model_info
+
+
 class MessageType(Enum):
     """Enum for WebSocket message types"""
 
@@ -161,7 +187,7 @@ class WebSocketHandler:
             json.dumps(
                 {
                     "type": "set-model-and-conf",
-                    "model_info": session_service_context.live2d_model.model_info,
+                    "model_info": _model_info_absolute(session_service_context.live2d_model.model_info, websocket),
                     "conf_name": session_service_context.character_config.conf_name,
                     "conf_uid": session_service_context.character_config.conf_uid,
                     "client_uid": client_uid,
@@ -594,7 +620,7 @@ class WebSocketHandler:
             json.dumps(
                 {
                     "type": "set-model-and-conf",
-                    "model_info": context.live2d_model.model_info,
+                    "model_info": _model_info_absolute(context.live2d_model.model_info, websocket),
                     "conf_name": context.character_config.conf_name,
                     "conf_uid": context.character_config.conf_uid,
                     "client_uid": client_uid,

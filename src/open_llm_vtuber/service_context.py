@@ -1,5 +1,6 @@
 import os
 import json
+import re
 from typing import Callable
 from loguru import logger
 from fastapi import WebSocket
@@ -244,7 +245,13 @@ class ServiceContext:
             self.character_config.agent_config.agent_settings.basic_memory_agent.mcp_enabled_servers,
         )
 
-        logger.debug(f"Loaded service context with cache: {character_config}")
+        # Never log secrets: character_config prints the LLM/translator API keys.
+        _redacted = re.sub(
+            r"(api_key|llm_api_key|secret_key|secret_id|password)(['\"]?\s*[:=]\s*['\"]?)[^'\"}\s,]+",
+            r"\1\2***",
+            str(character_config),
+        )
+        logger.debug(f"Loaded service context with cache: {_redacted}")
 
     async def load_from_config(self, config: Config) -> None:
         """

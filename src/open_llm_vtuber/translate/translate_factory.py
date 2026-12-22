@@ -1,6 +1,7 @@
 from .deeplx import DeepLXTranslate
 from .tencent import TencentTranslate
 from .translate_interface import TranslateInterface
+from .deepseek_zh import DeepSeekZhTranslate
 
 
 class TranslateFactory:
@@ -21,6 +22,12 @@ class TranslateFactory:
                 region=translate_provider_config.get("region"),
                 source_lang=translate_provider_config.get("source_lang"),
                 target_lang=translate_provider_config.get("target_lang"),
+            )
+        elif translate_provider == "deepseek_zh":
+            return DeepSeekZhTranslate(
+                base_url=translate_provider_config.get("base_url"),
+                api_key=translate_provider_config.get("api_key"),
+                model=translate_provider_config.get("model", "deepseek-v4.1-flash"),
             )
         else:
             raise ValueError(f"Unsupported translate provider: {translate_provider}")

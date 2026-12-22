@@ -53,15 +53,24 @@ class TencentConfig(I18nMixin):
 # --- Main TranslatorConfig model ---
 
 
+class DeepSeekZhConfig(I18nMixin):
+    """Configuration for the ja->zh subtitle translator backed by an OpenAI-compatible LLM."""
+
+    base_url: str = Field(..., alias="base_url")
+    api_key: str = Field(..., alias="api_key")
+    model: str = Field(default="deepseek-v4.1-flash", alias="model")
+
+
 class TranslatorConfig(I18nMixin):
     """Configuration for translation services."""
 
     translate_audio: bool = Field(..., alias="translate_audio")
-    translate_provider: Literal["deeplx", "tencent"] = Field(
+    translate_provider: Literal["deeplx", "tencent", "deepseek_zh"] = Field(
         ..., alias="translate_provider"
     )
     deeplx: Optional[DeepLXConfig] = Field(None, alias="deeplx")
     tencent: Optional[TencentConfig] = Field(None, alias="tencent")
+    deepseek_zh: Optional[DeepSeekZhConfig] = Field(None, alias="deepseek_zh")
 
     DESCRIPTIONS: ClassVar[Dict[str, Description]] = {
         "translate_audio": Description(
@@ -76,6 +85,10 @@ class TranslatorConfig(I18nMixin):
         ),
         "tencent": Description(
             en="Configuration for TenCent translation service", zh="腾讯 翻译服务配置"
+        ),
+        "deepseek_zh": Description(
+            en="OpenAI-compatible LLM used for ja->zh subtitles",
+            zh="用於日->中字幕的 OpenAI 兼容 LLM",
         ),
     }
 
@@ -92,6 +105,10 @@ class TranslatorConfig(I18nMixin):
             elif translate_provider == "tencent" and values.tencent is None:
                 raise ValueError(
                     "Tencent configuration must be provided when translate_audio is True and translate_provider is 'tencent'"
+                )
+            elif translate_provider == "deepseek_zh" and values.deepseek_zh is None:
+                raise ValueError(
+                    "deepseek_zh configuration must be provided when translate_provider is 'deepseek_zh'"
                 )
 
         return values

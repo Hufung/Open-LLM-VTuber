@@ -16,6 +16,42 @@ from src.open_llm_vtuber.config_manager import Config, read_yaml, validate_confi
 os.environ["HF_HOME"] = str(Path(__file__).parent / "models")
 os.environ["MODELSCOPE_CACHE"] = str(Path(__file__).parent / "models")
 
+
+def install_token_scrubber() -> None:
+    """Scrub ?token=<password> from uvicorn's access/debug log lines.
+
+    Uvicorn logs the raw request line, so `GET /?token=abc...` would otherwise
+    persist the shared password into /tmp/olv.log (seen in real logs).
+    """
+    import logging
+
+    from src.open_llm_vtuber.auth_middleware import scrub_token
+
+    class _Scrub(logging.Filter):
+        def filter(self, record: logging.LogRecord) -> bool:
+            try:
+                if record.args:
+                    if isinstance(record.args, tuple):
+                        record.args = tuple(
+                            scrub_token(a) if isinstance(a, str) else a
+                            for a in record.args
+                        )
+                    elif isinstance(record.args, dict):
+                        record.args = {
+                            k: scrub_token(v) if isinstance(v, str) else v
+                            for k, v in record.args.items()
+                        }
+                record.msg = scrub_token(str(record.msg))
+            except Exception:
+                pass
+            return True
+
+    for name in ("uvicorn.access", "uvicorn.error", "uvicorn"):
+        lg = logging.getLogger(name)
+        if not any(isinstance(f, _Scrub) for f in lg.filters):
+            lg.addFilter(_Scrub())
+
+
 upgrade_manager = UpgradeManager()
 
 
@@ -119,6 +155,7 @@ def parse_args():
 @logger.catch
 def run(console_log_level: str):
     init_logger(console_log_level)
+    install_token_scrubber()
     logger.info(f"Open-LLM-VTuber, version v{get_version()}")
 
     # Get selected language

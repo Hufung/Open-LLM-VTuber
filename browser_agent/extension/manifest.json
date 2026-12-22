@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Mai Browser Operator",
+  "version": "1.0.0",
+  "description": "Lets Mai (櫻島麻衣) read the active tab and move the cursor / click / type.",
+  "permissions": ["debugger", "tabs", "activeTab", "scripting", "storage", "alarms"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_title": "Mai Browser Operator", "default_popup": "popup.html" },
+  "icons": {}
+}

@@ -75,4 +75,15 @@ tmp/
 private/
 mcp_servers.json
 
+# secrets — never commit
+.game-llm.env
+.vtuber-auth
+.env
+*.log
+
+# build output
+build/
+dist/
+*.spec.bak
+
 .vscode/

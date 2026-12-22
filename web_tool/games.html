@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>櫻島麻衣 — 五子棋 / 雙陸棋</title>
+<style>
+  :root { --bg:#12141a; --panel:#1c2030; --line:#2f3550; --x:#e05a6a; --o:#6a9be0; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:#dfe6f5;
+         font-family: -apple-system, "Noto Sans TC", "Hiragino Sans", sans-serif;
+         display:flex; flex-direction:column; align-items:center; padding:18px; }
+  h1 { font-size:18px; letter-spacing:2px; color:#f0d98a; margin:0 0 4px; }
+  .sub { font-size:12px; color:#7a84a3; margin-bottom:14px; }
+  .tabs { display:flex; gap:8px; margin-bottom:14px; }
+  .tab { padding:8px 16px; border-radius:10px; background:var(--panel);
+         border:1px solid var(--line); cursor:pointer; font-size:14px; color:#aab3cc; }
+  .tab.active { background:#2b3350; color:#fff; border-color:#5b6ba8; }
+  .status { font-size:14px; min-height:22px; margin-bottom:10px; color:#f0d98a; text-align:center; }
+  .say { font-size:13px; color:#9fb3d9; min-height:20px; margin-top:8px; text-align:center; max-width:520px; }
+
+  /* gomoku board */
+  #board { position:relative; background:#d8b478; border-radius:8px; padding:12px;
+           box-shadow:0 8px 30px rgba(0,0,0,.5); touch-action:manipulation; }
+  canvas { display:block; }
+  .hint { font-size:12px; color:#6f7896; margin-top:12px; }
+
+  /* backgammon */
+  #bg { display:none; flex-direction:column; align-items:center; }
+  .bg-board { display:grid; grid-template-columns:repeat(12,44px);
+              grid-template-rows:repeat(2,180px); gap:2px;
+              background:#2a2440; padding:10px; border-radius:10px; }
+  .pt { position:relative; border-radius:4px; background:#332c50;
+        display:flex; flex-direction:column; align-items:center;
+        justify-content:flex-start; padding-top:4px; gap:2px; }
+  .pt.bottom { justify-content:flex-end; padding-bottom:4px; padding-top:0; }
+  .stone { width:26px; height:26px; border-radius:50%; }
+  .stone.x { background:radial-gradient(circle at 35% 30%, #ff9aa8, #c0392b); }
+  .stone.o { background:radial-gradient(circle at 35% 30%, #bcd6ff, #3b6fb5); }
+  .bg-info { margin-top:10px; font-size:14px; color:#c7d2ee; }
+
+  /* the Mai cursor */
+  #mai-cursor { position:fixed; left:0; top:0; width:28px; height:28px;
+    pointer-events:none; z-index:9999; transform:translate(-50%,-50%);
+    transition:left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1);
+    opacity:0; }
+  #mai-cursor.show { opacity:1; }
+  #mai-cursor .dot { width:100%; height:100%;
+    background:radial-gradient(circle at 40% 35%, #ffe9a8, #d4a017);
+    border-radius:50%; box-shadow:0 0 14px rgba(255,215,90,.85); }
+  #mai-cursor .label { position:absolute; left:30px; top:-4px; white-space:nowrap;
+    font-size:11px; color:#f0d98a; background:#1c2030cc; padding:2px 6px;
+    border-radius:6px; border:1px solid #3a4266; }
+  button { background:#2b3350; color:#dfe6f5; border:1px solid #5b6ba8;
+           border-radius:10px; padding:8px 16px; cursor:pointer; font-size:13px; }
+  button:hover { background:#37426a; }
+  button:disabled { opacity:.4; cursor:default; }
+</style>
+</head>
+<body>
+<h1>櫻島麻衣 · 棋局</h1>
+<div class="sub">五子棋（Gomoku）／ 西洋雙陸棋（Backgammon）</div>
+
+<div class="tabs">
+  <div class="tab active" id="tab-gomoku">五子棋</div>
+  <div class="tab" id="tab-bg">雙陸棋</div>
+</div>
+
+<div class="status" id="status">點擊棋盤開始。你執 X（先手），麻衣執 O。</div>
+
+<div id="gomoku-wrap">
+  <div id="board"><canvas id="cv"></canvas></div>
+  <div class="hint">提示：麻衣會控制那個金色光點，移到她落子的位置。</div>
+</div>
+
+<div id="bg">
+  <div class="bg-board" id="bg-board"></div>
+  <div class="bg-info" id="bg-info"></div>
+  <div style="margin-top:10px"><button id="bg-roll">擲骰子並讓麻衣走一步</button></div>
+</div>
+
+<div class="say" id="say"></div>
+
+<div id="mai-cursor"><div class="dot"></div><div class="label">櫻島麻衣</div></div>
+
+<script>
+const API = "/api/game";
+const N = 15;
+const cell = Math.max(28, Math.min(42, Math.floor((window.innerWidth - 90) / N)));
+const pad = cell / 2 + 6;
+const cv = document.getElementById("cv");
+const ctx = cv.getContext("2d");
+
+let board = Array.from({length: N}, () => Array(N).fill(0));
+let player = 1;      // human = X = 1, Mai = O = 2
+let busy = false;
+let gameOver = false;
+
+const statusEl = document.getElementById("status");
+const sayEl = document.getElementById("say");
+const cursor = document.getElementById("mai-cursor");
+
+function authParam() {
+  const m = new URLSearchParams(location.search);
+  if (m.get("token")) return "?token=" + encodeURIComponent(m.get("token"));
+  return "";
+}
+
+async function api(path, body) {
+  const r = await fetch(API + path + authParam(), {
+    method: "POST",
+    headers: {"Content-Type": "application/json"},
+    credentials: "same-origin",
+    body: JSON.stringify(body || {})
+  });
+  return r.json();
+}
+
+/* ---------- cursor: move Mai's glowing pointer to a board coordinate ---------- */
+function moveCursorToBoard(r, c) {
+  const rect = cv.getBoundingClientRect();
+  const x = rect.left + pad + c * cell;
+  const y = rect.top + pad + r * cell;
+  cursor.classList.add("show");
+  cursor.style.left = x + "px";
+  cursor.style.top = y + "px";
+}
+function moveCursorToEl(el) {
+  const r = el.getBoundingClientRect();
+  cursor.classList.add("show");
+  cursor.style.left = (r.left + r.width / 2) + "px";
+  cursor.style.top  = (r.top + r.height / 2) + "px";
+}
+function hideCursor() { cursor.classList.remove("show"); }
+
+/* ---------- gomoku rendering ---------- */
+function draw() {
+  cv.width = pad * 2 + (N - 1) * cell;
+  cv.height = cv.width;
+  ctx.clearRect(0, 0, cv.width, cv.height);
+
+  ctx.strokeStyle = "#8a6a34";
+  ctx.lineWidth = 1.2;
+  for (let i = 0; i < N; i++) {
+    const p = pad + i * cell;
+    ctx.beginPath(); ctx.moveTo(pad, p); ctx.lineTo(pad + (N - 1) * cell, p); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(p, pad); ctx.lineTo(p, pad + (N - 1) * cell); ctx.stroke();
+  }
+  // star points
+  ctx.fillStyle = "#8a6a34";
+  [[3,3],[3,11],[11,3],[11,11],[7,7]].forEach(([r,c]) => {
+    ctx.beginPath(); ctx.arc(pad + c*cell, pad + r*cell, 3.5, 0, Math.PI*2); ctx.fill();
+  });
+
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const v = board[r][c];
+    if (!v) continue;
+    const x = pad + c * cell, y = pad + r * cell;
+    const rad = cell * 0.42;
+    ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2);
+    if (v === 1) {
+      const g = ctx.createRadialGradient(x - rad*0.3, y - rad*0.3, 2, x, y, rad);
+      g.addColorStop(0, "#ff8a9b"); g.addColorStop(1, "#b8283a");
+      ctx.fillStyle = g;
+    } else {
+      const g = ctx.createRadialGradient(x - rad*0.3, y - rad*0.3, 2, x, y, rad);
+      g.addColorStop(0, "#a9c8ff"); g.addColorStop(1, "#2d5b9e");
+      ctx.fillStyle = g;
+    }
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,.25)"; ctx.lineWidth = 1; ctx.stroke();
+  }
+}
+
+function checkWin(brd) {
+  for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+    const p = brd[r][c]; if (!p) continue;
+    for (const [dr, dc] of [[0,1],[1,0],[1,1],[1,-1]]) {
+      const er = r + dr*4, ec = c + dc*4;
+      if (er < 0 || er >= N || ec < 0 || ec >= N) continue;
+      let ok = true;
+      for (let i = 1; i < 5; i++) if (brd[r + dr*i][c + dc*i] !== p) { ok = false; break; }
+      if (ok) return p;
+    }
+  }
+  return 0;
+}
+
+cv.addEventListener("click", async (ev) => {
+  if (busy || gameOver || player !== 1) return;
+  const rect = cv.getBoundingClientRect();
+  const c = Math.round((ev.clientX - rect.left - pad) / cell);
+  const r = Math.round((ev.clientY - rect.top - pad) / cell);
+  if (r < 0 || r >= N || c < 0 || c >= N || board[r][c] !== 0) return;
+
+  board[r][c] = 1;
+  draw();
+  if (checkWin(board) === 1) {
+    gameOver = true;
+    statusEl.textContent = "你贏了！……哼，下一局我不會讓你的。";
+    moveCursorToBoard(r, c); // Mai points at your winning stone
+    return;
+  }
+  await maiTurn();
+});
+
+async function maiTurn() {
+  busy = true;
+  statusEl.textContent = "櫻島麻衣思考中…";
+  try {
+    const res = await api("/move", {game: "gomoku", board, player: 2});
+    if (!res.ok) throw new Error(res.error || "move failed");
+    // the glow moves to the chosen cell before the stone lands
+    moveCursorToBoard(res.r, res.c);
+    await new Promise(k => setTimeout(k, 480));
+    board[res.r][res.c] = 2;
+    draw();
+    if (res.say) sayEl.textContent = "「" + res.say + "」";
+    if (res.win === 2) {
+      gameOver = true;
+      statusEl.textContent = "櫻島麻衣贏了。……這種程度還早得很呢。";
+    } else if (board.flat().every(v => v !== 0)) {
+      gameOver = true;
+      statusEl.textContent = "和棋。";
+    } else {
+      statusEl.textContent = "輪到你了（X）。";
+    }
+  } catch (e) {
+    statusEl.textContent = "麻衣沒能走棋：" + e.message;
+    console.error(e);
+  } finally {
+    busy = false;
+  }
+}
+
+/* ---------- backgammon (simple point display) ---------- */
+let bgState = null;
+const bgBoard = document.getElementById("bg-board");
+const bgInfo = document.getElementById("bg-info");
+
+function renderBg() {
+  if (!bgState) return;
+  bgBoard.innerHTML = "";
+  const pts = bgState.points;
+  // top row: 12..23, bottom row: 0..11 (visual layout)
+  for (let col = 0; col < 12; col++) {
+    const topPt = 11 - col;        // top-left = 11
+    const botPt = 12 + col;        // bottom-left = 12
+    for (const [idx, cls] of [[topPt, "pt"], [botPt, "pt bottom"]]) {
+      const d = document.createElement("div");
+      d.className = cls;
+      const v = pts[idx];
+      const n = Math.min(Math.abs(v), 6);
+      for (let i = 0; i < n; i++) {
+        const s = document.createElement("div");
+        s.className = "stone " + (v > 0 ? "x" : "o");
+        d.appendChild(s);
+      }
+      d.dataset.point = idx;
+      bgBoard.appendChild(d);
+    }
+  }
+  bgInfo.textContent = `骰子：${bgState.dice.join(" · ")}　|　輪到：${bgState.turn === "x" ? "X" : "O"}`;
+}
+
+document.getElementById("bg-roll").addEventListener("click", async () => {
+  if (busy) return;
+  busy = true;
+  try {
+    const nw = await api("/new", {game: "backgammon"});
+    bgState = nw.state;
+    renderBg();
+    const res = await api("/move", {game: "backgammon", state: bgState});
+    // visualise Mai's chosen move by pointing the cursor at the destination point
+    const target = bgBoard.querySelector(`[data-point="${res.to}"]`) || bgBoard;
+    moveCursorToEl(target);
+    if (res.say) sayEl.textContent = "「" + res.say + "」";
+    statusEl.textContent = `麻衣：${res.from} → ${res.to}`;
+  } catch (e) {
+    statusEl.textContent = "雙陸棋錯誤：" + e.message;
+  } finally { busy = false; }
+});
+
+/* ---------- tabs ---------- */
+function setTab(which) {
+  const isG = which === "gomoku";
+  document.getElementById("tab-gomoku").classList.toggle("active", isG);
+  document.getElementById("tab-bg").classList.toggle("active", !isG);
+  document.getElementById("gomoku-wrap").style.display = isG ? "block" : "none";
+  document.getElementById("bg").style.display = isG ? "none" : "flex";
+  hideCursor();
+  if (isG) { draw(); } else if (bgState) { renderBg(); }
+}
+document.getElementById("tab-gomoku").onclick = () => setTab("gomoku");
+document.getElementById("tab-bg").onclick = () => setTab("bg");
+
+/* ---------- boot ---------- */
+(async function init() {
+  draw();
+  const nw = await api("/new", {game: "gomoku"});
+  board = nw.board;
+  draw();
+})();
+</script>
+</body>
+</html>

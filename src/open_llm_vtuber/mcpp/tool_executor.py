@@ -106,11 +106,24 @@ class ToolExecutor:
                 "is_error": is_error,
             }
         elif caller_mode == "OpenAI":
-            # OpenAI expects content as a string
+            # OpenAI accepts a string, or a list of content parts for
+            # multi-modal results (a screenshot really needs the parts form).
+            if isinstance(result_content, list):
+                parts = result_content
+            else:
+                content = str(result_content)
+                if content.startswith("data:image/"):
+                    parts = [
+                        {"type": "text",
+                         "text": "Here is a screenshot of the user's browser (the image follows)."},
+                        {"type": "image_url", "image_url": {"url": content}},
+                    ]
+                else:
+                    parts = content
             return {
                 "role": "tool",
                 "tool_call_id": tool_id,
-                "content": str(result_content),
+                "content": parts,
             }
         elif caller_mode == "Prompt":
             # Prompt mode also expects a string content for now
@@ -262,7 +275,25 @@ class ToolExecutor:
                             claude_blocks if claude_blocks else ""
                         )  # Use blocks or empty string
                     elif caller_mode in ["OpenAI", "Prompt"]:
-                        llm_formatted_content = status_content
+                        # OpenAI multi-modal: pass the image itself as an
+                        # image_url part inside the tool message so the model
+                        # can actually SEE the screenshot (a plain string only
+                        # gives it base64 noise).
+                        if caller_mode == "OpenAI" and image_items:
+                            parts = []
+                            if text_content:
+                                parts.append({"type": "text", "text": text_content})
+                            for item in image_items:
+                                if "data" in item and "mimeType" in item:
+                                    parts.append({
+                                        "type": "image_url",
+                                        "image_url": {
+                                            "url": f"data:{item['mimeType']};base64,{item['data']}"
+                                        },
+                                    })
+                            llm_formatted_content = parts if parts else status_content
+                        else:
+                            llm_formatted_content = status_content
 
             # Prepare and yield tool call status update
             status_update = {

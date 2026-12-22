@@ -26,5 +26,33 @@
                 "": 1
             }
         }
+    },
+    {
+        "name": "mai",
+        "description": "Sakurajima Mai AI VTuber (Live2D Cubism 3)",
+        "url": "/live2d-models/mai/mai.model3.json",
+        "kScale": 0.5,
+        "initialXshift": 0,
+        "initialYshift": 0,
+        "kXOffset": 0,
+        "idleMotionGroupName": "Idle",
+        "emotionMap": {
+            "neutral": 0,
+            "joy": 0,
+            "smile": 0,
+            "sadness": 1,
+            "anger": 2,
+            "surprise": 3,
+            "shy": 4,
+            "sleepy": 5
+        },
+        "tapMotions": {
+            "HitAreaHead": {
+                "": 1
+            },
+            "HitAreaBody": {
+                "": 1
+            }
+        }
     }
 ]

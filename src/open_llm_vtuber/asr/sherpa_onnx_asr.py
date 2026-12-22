@@ -202,4 +202,34 @@ class VoiceRecognition(ASRInterface):
         stream = self.recognizer.create_stream()
         stream.accept_waveform(self.SAMPLE_RATE, audio)
         self.recognizer.decode_streams([stream])
-        return stream.result.text
+        text = stream.result.text
+        # SenseVoice emits Simplified Chinese for Cantonese/zh input. Convert
+        # to Traditional so the user reads it in their preferred script.
+        # (SenseVoice prints Hanzi for Cantonese, e.g. "呢几个字都表达唔到...")
+        try:
+            return _to_traditional(text)
+        except Exception:
+            return text
+
+
+_TRAD = None
+
+
+def _to_traditional(text: str) -> str:
+    """Convert Simplified Chinese -> Traditional (Hong Kong), leave other text alone."""
+    global _TRAD
+    if not text:
+        return text
+    # Skip Japanese text (kana present) -- zhconv would leave it alone anyway,
+    # but kana is the reliable signal that it is not Chinese.
+    import re
+
+    if re.search(r"[\u3040-\u30ff\u30e0-\u30ff]", text):
+        return text
+    if _TRAD is None:
+        import zhconv
+
+        _TRAD = zhconv
+    # zhconv's 'zh-hk' covers Traditional + HK-specific terms.
+    out = _TRAD.convert(text, "zh-hk")
+    return out
