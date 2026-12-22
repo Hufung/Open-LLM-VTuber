@@ -56,7 +56,11 @@ jobs:
           python -m pip install -r requirements-win.txt
           # mcp / duckduckgo-mcp-server are in pyproject.toml but were dropped from
           # requirements.txt by the lock. mcp is a hiddenimport in mai_vtuber.spec.
-          python -m pip install 'mcp[cli]>=1.6.0' 'duckduckgo-mcp-server>=0.1.1'
+          # Pin to the versions the lock resolved (mcp 1.6.0 pulls sse-starlette
+          # 2.2.1 / starlette 0.46.1); a newer mcp upgrades fastapi/starlette and
+          # breaks Router(on_startup=...).
+          python -m pip install 'mcp[cli]==1.6.0' 'duckduckgo-mcp-server==0.1.1' \
+            'fastapi==0.115.12' 'starlette==0.46.1' 'sse-starlette==2.2.1'
           # tomli==2.2.1 (mypyc-compiled) crashes on Windows with
           # "ModuleNotFoundError: ...__mypyc" when frozen; on Python 3.11 the
           # stdlib tomllib does the same job, so test that import and prefer it.
